@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>スマホ対応インベーダー</title>
+    <style>
+        body {
+            background-color: #111;
+            color: #fff;
+            font-family: sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+        }
+        h1 {
+            font-size: 18px;
+            margin: 5px 0;
+        }
+        #gameCanvas {
+            background-color: #000;
+            display: block;
+            margin: 0 auto;
+            max-width: 100%;
+            max-height: 50vh;
+            box-shadow: 0 0 10px rgba(0,255,0,0.3);
+        }
+        /* スマホ用コントローラーの配置 */
+        .controller {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            padding: 15px;
+            max-width: 500px;
+            margin: 10px auto 0;
+        }
+        .d-pad {
+            display: flex;
+            gap: 15px;
+        }
+        .btn {
+            background-color: #333;
+            color: #fff;
+            border: 2px solid #666;
+            border-radius: 10px;
+            font-size: 20px;
+            font-weight: bold;
+            padding: 15px 25px;
+            touch-action: manipulation;
+        }
+        .btn:active {
+            background-color: #555;
+        }
+        #fireBtn {
+            background-color: #ff0055;
+            border-color: #ff6699;
+            padding: 15px 40px;
+        }
+        #fireBtn:active {
+            background-color: #ff3377;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>SPACE INVADERS</h1>
+    <canvas id="gameCanvas" width="360" height="400"></canvas>
+
+    <div class="controller">
+        <div class="d-pad">
+            <button class="btn" id="leftBtn">←</button>
+            <button class="btn" id="rightBtn">→</button>
+        </div>
+        <button class="btn" id="fireBtn">FIRE</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        let gameActive = true;
+        let score = 0;
+
+        const player = {
+            x: canvas.width / 2 - 15,
+            y: canvas.height - 30,
+            width: 30,
+            height: 15,
+            speed: 4,
+            dx: 0
+        };
+
+        const bullets = [];
+        const bulletSpeed = 6;
+
+        const enemyRows = 3;
+        const enemyCols = 6;
+        const enemies = [];
+        const enemyWidth = 25;
+        const enemyHeight = 18;
+        const enemyPadding = 12;
+        const enemyOffsetTop = 40;
+        const enemyOffsetLeft = 40;
+        
+        let enemyDx = 1.2;
+        let enemyDy = 8;
+        let moveDownNext = false;
+
+        for (let r = 0; r < enemyRows; r++) {
+            for (let c = 0; c < enemyCols; c++) {
+                enemies.push({
+                    x: c * (enemyWidth + enemyPadding) + enemyOffsetLeft,
+                    y: r * (enemyHeight + enemyPadding) + enemyOffsetTop,
+                    width: enemyWidth,
+                    height: enemyHeight,
+                    alive: true
+                });
+            }
+        }
+
+        // --- 操作処理 (PCキーボード) ---
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowLeft") player.dx = -player.speed;
+            if (e.key === "ArrowRight") player.dx = player.speed;
+            if (e.key === " ") { fireBullet(); e.preventDefault(); }
+        });
+        document.addEventListener("keyup", (e) => {
+            if (e.key === "ArrowLeft" || e.key === "ArrowRight") player.dx = 0;
+        });
+
+        // --- 操作処理 (スマホタッチ) ---
+        const leftBtn = document.getElementById("leftBtn");
+        const rightBtn = document.getElementById("rightBtn");
+        const fireBtn = document.getElementById("fireBtn");
+
+        leftBtn.addEventListener("touchstart", (e) => { player.dx = -player.speed; e.preventDefault(); });
+        leftBtn.addEventListener("touchend", () => player.dx = 0);
+        rightBtn.addEventListener("touchstart", (e) => { player.dx = player.speed; e.preventDefault(); });
+        rightBtn.addEventListener("touchend", () => player.dx = 0);
+        fireBtn.addEventListener("touchstart", (e) => { fireBullet(); e.preventDefault(); });
+
+        function fireBullet() {
+            if (bullets.length < 3 && gameActive) {
+                bullets.push({ x: player.x + player.width / 2 - 2, y: player.y, width: 4, height: 8 });
+            }
+            if (!gameActive) document.location.reload();
+        }
+
+        function isColliding(rect1, rect2) {
+            return rect1.x < rect2.x + rect2.width &&
+                   rect1.x + rect1.width > rect2.x &&
+                   rect1.y < rect2.y + rect2.height &&
+                   rect1.y + rect1.height > rect2.y;
+        }
+
+        function update() {
+            if (!gameActive) return;
+
+            player.x += player.dx;
+            if (player.x < 0) player.x = 0;
+            if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                bullets[i].y -= bulletSpeed;
+                if (bullets[i].y < 0) bullets.splice(i, 1);
+            }
+
+            let hitWall = false;
+            enemies.forEach(enemy => {
+                if (!enemy.alive) return;
+                enemy.x += enemyDx;
+                if (enemy.x + enemy.width > canvas.width || enemy.x < 0) hitWall = true;
+            });
+
+            if (hitWall) {
+                enemyDx = -enemyDx;
+                enemies.forEach(enemy => { if (enemy.alive) enemy.y += enemyDy; });
+            }
+
+            bullets.forEach((bullet, bIdx) => {
+                enemies.forEach((enemy) => {
+                    if (enemy.alive && isColliding(bullet, enemy)) {
+                        enemy.alive = false;
+                        bullets.splice(bIdx, 1);
+                        score += 10;
+                    }
+                });
+            });
+
+            enemies.forEach(enemy => {
+                if (enemy.alive && enemy.y + enemy.height >= player.y) gameActive = false;
+            });
+
+            if (enemies.every(enemy => !enemy.alive)) gameActive = false;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 自機
+            ctx.fillStyle = "#00FF00";
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            // 弾
+            ctx.fillStyle = "#FFFF00";
+            bullets.forEach(bullet => ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height));
+
+            // インベーダー
+            ctx.fillStyle = "#FF0055";
+            enemies.forEach(enemy => {
+                if (enemy.alive) ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+            });
+
+            // スコア
+            ctx.fillStyle = "#FFF";
+            ctx.font = "16px sans-serif";
+            ctx.fillText(`SCORE: ${score}`, 15, 25);
+
+            if (!gameActive) {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "#FFF";
+                ctx.font = "30px sans-serif";
+                ctx.textAlign = "center";
+                
+                const isWin = enemies.every(enemy => !enemy.alive);
+                ctx.fillText(isWin ? "CLEAR!" : "GAME OVER", canvas.width / 2, canvas.height / 2 - 10);
+                
+                ctx.font = "16px sans-serif";
+                ctx.fillText("Tap FIRE to Restart", canvas.width / 2, canvas.height / 2 + 30);
+                ctx.textAlign = "left";
+            }
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
